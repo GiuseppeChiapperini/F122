@@ -25,10 +25,14 @@ jobs:
           gradle-version: "8.7"
       - name: Build
         run: |
-          unzip -o -q F1OfflinePatcher.zip
-          cd F1OfflinePatcher
+          rm -rf _proj && mkdir _proj
+          unzip -o -q F1OfflinePatcher.zip -d _proj
+          # funziona sia se lo zip ha la cartella F1OfflinePatcher/ sia se i file sono alla radice
+          SETTINGS=$(find _proj -maxdepth 2 -name settings.gradle.kts | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle.kts non trovato nello zip"; ls -R _proj | head -50; exit 1; fi
+          cd "$(dirname "$SETTINGS")"
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../F1OfflinePatcher.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/F1OfflinePatcher.apk"
       # archive: false = l'APK viene caricato da solo, senza zip
       - uses: actions/upload-artifact@v7
         with:
