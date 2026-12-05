@@ -1,28 +1,55 @@
 name: Build APK
+
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Se nel repo c'e' lo zip, lo decomprime sovrascrivendo (-o: niente domande, niente errore)
+      - name: Decomprimi progetto
+        run: |
+          if [ -f F1OfflinePatcher.zip ]; then unzip -o -q F1OfflinePatcher.zip; fi
+          if [ -d F1OfflinePatcher/app ]; then echo "PROJECT_DIR=F1OfflinePatcher" >> "$GITHUB_ENV"
+          else echo "PROJECT_DIR=." >> "$GITHUB_ENV"; fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
+      # Chaquopy usa questo Python solo durante la build
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
-      - name: Build
-        run: |
-          unzip -q F1OfflinePatcher.zip
-          cd F1OfflinePatcher
-          gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+          gradle-version: 8.9
+
+      - name: Controllo sintassi Python
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: python -m py_compile app/src/main/python/*.py
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rinomina APK
+        run: cp "${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk" F1OfflinePatcher.apk
+
+      # Un solo file APK, scaricabile dalla pagina Releases
+      - name: Pubblica Release con l'APK
+        uses: softprops/action-gh-release@v2
         with:
-          name: F1OfflinePatcher-apk
-          path: F1OfflinePatcher/app/build/outputs/apk/debug/*.apk
+          tag_name: build-${{ github.run_number }}
+          name: F1 Offline Patcher build ${{ github.run_number }}
+          files: F1OfflinePatcher.apk
+          make_latest: true
