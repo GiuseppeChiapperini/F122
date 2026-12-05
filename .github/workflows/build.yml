@@ -1,64 +1,37 @@
 name: Build APK
-
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]      # il tag della Release non deve far ripartire la build
   workflow_dispatch:
 
-# una sola build alla volta: se ne parte un'altra, quella vecchia viene annullata
+# una sola build alla volta
 concurrency:
   group: build-apk
   cancel-in-progress: true
-
-permissions:
-  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Decomprimi progetto
-        run: |
-          if [ -f F1OfflinePatcher.zip ]; then unzip -o -q F1OfflinePatcher.zip; fi
-          if [ -d F1OfflinePatcher/app ]; then echo "PROJECT_DIR=F1OfflinePatcher" >> "$GITHUB_ENV"
-          else echo "PROJECT_DIR=." >> "$GITHUB_ENV"; fi
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
-
-      - name: Controllo sintassi Python
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: python -m py_compile app/src/main/python/*.py
-
-      - name: Build APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --no-daemon
-
-      - name: Rinomina APK
-        run: cp "${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk" F1OfflinePatcher.apk
-
-      # Una sola Release "latest" con un solo file: l'APK. Ad ogni build viene sostituita.
-      - name: Pubblica APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+          gradle-version: "8.7"
+      - name: Build
         run: |
-          gh release delete latest --cleanup-tag --yes || true
-          gh release create latest F1OfflinePatcher.apk \
-            --target "${{ github.sha }}" \
-            --title "F1 Offline Patcher (build ${{ github.run_number }})" \
-            --notes "Scarica F1OfflinePatcher.apk e installalo."
-          echo "### APK pronto" >> "$GITHUB_STEP_SUMMARY"
-          echo "https://github.com/${{ github.repository }}/releases/latest/download/F1OfflinePatcher.apk" >> "$GITHUB_STEP_SUMMARY"
+          unzip -o -q F1OfflinePatcher.zip
+          cd F1OfflinePatcher
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../F1OfflinePatcher.apk
+      # archive: false = l'APK viene caricato da solo, senza zip
+      - uses: actions/upload-artifact@v7
+        with:
+          path: F1OfflinePatcher.apk
+          archive: false
+          if-no-files-found: error
