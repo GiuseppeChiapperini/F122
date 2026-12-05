@@ -2,7 +2,14 @@ name: Build APK
 
 on:
   push:
+    branches: ["**"]
+    tags-ignore: ["**"]      # il tag della Release non deve far ripartire la build
   workflow_dispatch:
+
+# una sola build alla volta: se ne parte un'altra, quella vecchia viene annullata
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -13,7 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Se nel repo c'e' lo zip, lo decomprime sovrascrivendo (-o: niente domande, niente errore)
       - name: Decomprimi progetto
         run: |
           if [ -f F1OfflinePatcher.zip ]; then unzip -o -q F1OfflinePatcher.zip; fi
@@ -25,7 +31,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Chaquopy usa questo Python solo durante la build
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -45,11 +50,15 @@ jobs:
       - name: Rinomina APK
         run: cp "${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk" F1OfflinePatcher.apk
 
-      # Un solo file APK, scaricabile dalla pagina Releases
-      - name: Pubblica Release con l'APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: F1 Offline Patcher build ${{ github.run_number }}
-          files: F1OfflinePatcher.apk
-          make_latest: true
+      # Una sola Release "latest" con un solo file: l'APK. Ad ogni build viene sostituita.
+      - name: Pubblica APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest F1OfflinePatcher.apk \
+            --target "${{ github.sha }}" \
+            --title "F1 Offline Patcher (build ${{ github.run_number }})" \
+            --notes "Scarica F1OfflinePatcher.apk e installalo."
+          echo "### APK pronto" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${{ github.repository }}/releases/latest/download/F1OfflinePatcher.apk" >> "$GITHUB_STEP_SUMMARY"
